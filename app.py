@@ -223,7 +223,7 @@ if procesar:
             with ThreadPoolExecutor(max_workers=3) as executor:
                 f_perp = executor.submit(consultar_ia, "perplexity/sonar", prompt_fact, api_key, "Eres el Fact-Checker deportivo universal. Trae datos reales y actualizados de internet para cualquier deporte.")
                 f_coh = executor.submit(consultar_ia, "deepseek/deepseek-chat-v3.1", pregunta, api_key, "Eres el Administrador de Datos. Organiza, procesa y cruza de forma matemática la información estadística entregada, buscando patrones de valor.")
-                f_llam = executor.submit(consultar_ia, "google/gemini-2.5-pro", pregunta, api_key, "Eres el Generalista Deportivo. Ofrece una perspectiva situacional rápida y directa sobre el enfrentamiento o escenario planteado.")
+                f_llam = executor.submit(consultar_ia, "meta-llama/llama-4-maverick", pregunta, api_key, "Eres el Generalista Deportivo. Ofrece una perspectiva situacional rápida y directa sobre el enfrentamiento o escenario planteado.")
                 
                 call_perplexity = f_perp.result()
                 call_cohere = f_coh.result()
