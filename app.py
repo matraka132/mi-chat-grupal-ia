@@ -195,7 +195,7 @@ Reglas:
 - "fuerza" solo puede ser "alta", "media" o "baja".
 - "lineas_tablero" solo puede contener IDs reales del tablero.
 - "candidatas_sugeridas" solo puede contener IDs de la lista candidatas_elegibles.
-- Nunca sugieras una cuota menor que -150, por ejemplo -155 o -200.
+- Nunca sugieras una cuota menor que -150, por ejemplo -155 o -200 y no devolver nunca ni over ni under.
 - Si el evento ya empezó o terminó, dilo claramente en riesgos y faltantes.
 - Si no puedes identificar el evento, no sugieras candidatas.
 """
