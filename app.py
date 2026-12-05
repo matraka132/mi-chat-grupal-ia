@@ -246,7 +246,7 @@ if procesar:
                 f_deep = executor.submit(consultar_ia, "deepseek/deepseek-v4-pro", prompt_debate, api_key, "Eres DeepSeek R1. Analiza con lógica matemática estricta la probabilidad de éxito de cada escenario basado en los datos recabados.")
                 f_code = executor.submit(consultar_ia, "mistralai/codestral-2508", prompt_debate, api_key, "Eres el Auditor Eficiente. Identifica incongruencias numéricas, datos cruzados falsos o contradicciones entre los reportes previos.")
                 f_grok = executor.submit(consultar_ia, "x-ai/grok-4.20", prompt_debate, api_key, "Eres Grok. Evalúa las variables intangibles, el factor de localía, motivación o comportamiento reciente en la disciplina analizada.")
-                f_gem = executor.submit(consultar_ia, "google/gemini-2.5-pro", prompt_debate, api_key, "Eres Gemini. Procesa todo el volumen masivo de argumentos anteriores para estructurar un panorama contextual completo del evento.")
+                f_gem = executor.submit(consultar_ia, "google/gemini-4-argon", prompt_debate, api_key, "Eres Gemini. Procesa todo el volumen masivo de argumentos anteriores para estructurar un panorama contextual completo del evento.")
                 
                 call_deepseek = f_deep.result()
                 call_codestral = f_code.result()
