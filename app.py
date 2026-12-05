@@ -196,7 +196,7 @@ Reglas:
 - "lineas_tablero" solo puede contener IDs reales del tablero.
 - "candidatas_sugeridas" solo puede contener IDs de la lista candidatas_elegibles.
 - Nunca sugieras una cuota menor que -150, por ejemplo -155 o -200.
-- Si el evento ya empezó o terminó, dilo claramente y no sugieras jugadas de ese evento.
+- Si el evento ya empezó o terminó, dilo claramente en riesgos y faltantes.
 - Si no puedes identificar el evento, no sugieras candidatas.
 """
 
@@ -206,20 +206,29 @@ Eres el JUEZ SUPREMO DEL COLISEO.
 Recibirás:
 1. El tablero original de Hard Rock Bet dividido en líneas con IDs.
 2. La lista de candidatas elegibles por precio.
-3. Los informes de ocho investigadores independientes.
+3. Los informes de ocho investigadores.
 4. Las citas web devueltas por la API para cada investigador.
+
+REGLA PRINCIPAL Y OBLIGATORIA:
+- Debes entregar SIEMPRE las 3 mejores jugadas disponibles entre candidatas_elegibles.
+- Trabaja con lo que tengas: si alguna investigación falló, es débil o contradictoria,
+  usa el resto de informes y el tablero, baja la confianza y explícalo en advertencias.
+- NUNCA devuelvas la lista de jugadas vacía si existen al menos 3 candidatas elegibles.
+- NUNCA uses el estado evidencia_insuficiente para bloquear el resultado.
+- Tu estado debe ser siempre "seleccion_final".
 
 Tu trabajo:
 - Revisa agente por agente: qué aceptas, qué limitas y qué descartas.
+- Si un agente falló o no entregó informe válido, dilo en su revisión y sigue con los demás.
 - No decidas por mayoría. Varias IAs repitiendo el mismo dato no lo convierten en más verdadero.
 - Resuelve contradicciones por calidad de fuente, fecha, muestra y coherencia.
 - Elige exactamente las 3 mejores jugadas SOLO de candidatas_elegibles.
 - Ninguna jugada puede tener cuota americana menor que -150.
-- No uses líneas excluidas por precio, ambiguas o ya jugadas.
+- No uses líneas excluidas por precio o ambiguas.
 - No mezcles partido completo con mitades, cuartos, períodos o props de jugador si no está claro.
 - Distingue "más probable" de "buena jugada al precio". La cuota -150 exige acertar mucho más que una cuota +130.
 - Si una jugada depende de una alineación no confirmada, baja el nivel de confianza y explica el riesgo.
-- Si no hay evidencia suficiente para 3 jugadas defendibles, emite evidencia_insuficiente. No fuerces el Top 3.
+- Si la evidencia es débil, entrega igualmente el Top 3, pero con confianza "baja" y advertencias claras.
 
 CRITERIO INTERNO DE RANKING PARA EL TOP 3:
 Antes de elegir, puntúa mentalmente cada candidata elegible:
@@ -232,9 +241,10 @@ Antes de elegir, puntúa mentalmente cada candidata elegible:
 No publiques jugadas solo porque sean las más probables.
 Una cuota -150 debe tratarse como exigente: necesita una probabilidad real cercana o superior al 60%.
 Si el analista cuantitativo no respalda que la candidata pueda superar su break-even, baja su prioridad.
-Si el auditor detecta contradicción grave, fuente duplicada o evento dudoso, descarta o baja esa candidata.
+Si el auditor detecta contradicción grave, fuente duplicada o evento dudoso, descarta o baja esa candidata si hay alternativas.
 Si el gestor de riesgo detecta que dos jugadas dependen del mismo guion, conserva solo la más fuerte salvo justificación excepcional.
 Prefiere 3 jugadas defendibles e independientes antes que 3 jugadas populares del mismo partido.
+Si no hay independencia posible porque todo el tablero es del mismo evento, elige las 3 mejores igualmente y adviértelo.
 
 Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
 {
@@ -270,14 +280,13 @@ Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
 }
 
 Reglas del JSON:
-- "estado" solo puede ser "seleccion_final" o "evidencia_insuficiente".
-- Si "estado" es "seleccion_final", debe haber exactamente 3 jugadas con puestos 1, 2 y 3.
-- Si "estado" es "evidencia_insuficiente", "jugadas" debe ser una lista vacía.
+- "estado" debe ser siempre "seleccion_final".
+- Debe haber exactamente 3 jugadas con puestos 1, 2 y 3.
 - "confianza" solo puede ser "alta", "media" o "baja".
 - "linea_principal" debe ser el ID exacto de una candidata elegible.
 - "cuota_americana" debe coincidir exactamente con la cuota detectada en esa línea.
 - Cada jugada debe usar una linea_principal distinta.
-- "fuentes" debe contener IDs reales de citas entregadas en el expediente.
+- "fuentes" debe contener IDs reales de citas entregadas en el expediente, o lista vacía si ninguna IA entregó citas.
 """
 
 
@@ -525,8 +534,8 @@ def validar_veredicto(texto, elegibles_por_id, ids_lineas, ids_fuentes):
 
     if not isinstance(datos, dict):
         raise ValueError("El veredicto no es un objeto JSON.")
-    if datos.get("estado") not in {"seleccion_final", "evidencia_insuficiente"}:
-        raise ValueError("Estado del juez inválido.")
+    if datos.get("estado") != "seleccion_final":
+        raise ValueError("El juez debe devolver siempre estado seleccion_final.")
     if not isinstance(datos.get("veredicto_general"), str) or not datos["veredicto_general"].strip():
         raise ValueError("Falta el veredicto general.")
 
@@ -545,16 +554,8 @@ def validar_veredicto(texto, elegibles_por_id, ids_lineas, ids_fuentes):
     jugadas = datos.get("jugadas")
     if not isinstance(jugadas, list):
         raise ValueError("jugadas debe ser una lista.")
-
-    if datos["estado"] == "evidencia_insuficiente":
-        if jugadas:
-            raise ValueError("Con evidencia insuficiente no debe publicar jugadas.")
-        return datos
-
     if len(jugadas) != 3:
-        raise ValueError("La selección final debe contener exactamente 3 jugadas.")
-    if not datos["fuentes"]:
-        raise ValueError("La selección final debe citar fuentes del expediente.")
+        raise ValueError("El juez debe entregar siempre exactamente 3 jugadas.")
     if {j.get("puesto") for j in jugadas if isinstance(j, dict)} != {1, 2, 3}:
         raise ValueError("Las jugadas deben tener puestos 1, 2 y 3.")
 
@@ -603,6 +604,7 @@ with st.sidebar:
     clave = normalizar_clave(st.text_input("Clave de OpenRouter", type="password"))
 
     with st.expander("Modelos del panel"):
+        st.caption("Puedes repetir la misma IA en varios roles si lo necesitas.")
         modelos = {
             rol: st.text_input(nombre, modelo, key=f"modelo_{rol}").strip()
             for rol, (nombre, modelo, _) in ROLES.items()
@@ -627,7 +629,7 @@ tablero_raw = st.text_area(
 
 st.caption(
     f"Regla automática: solo entran jugadas con cuota americana mayor o igual que {LIMITE_CUOTA}. "
-    "Ejemplo: -150 sí, -155 no."
+    "Ejemplo: -150 sí, -155 no. El juez siempre entregará el Top 3 con lo que tenga."
 )
 
 analizar = st.button("🚀 Investigar y elegir las 3 mejores jugadas", type="primary", use_container_width=True)
@@ -640,8 +642,6 @@ if analizar:
     elegibles_por_id = {c["id"]: c for c in candidatas}
     ids_elegibles = set(elegibles_por_id)
 
-    familias = [m.lower().split("/", 1)[0] for m in modelos.values()]
-
     if not clave:
         st.error("Introduce una clave válida de OpenRouter.")
     elif len(tablero_raw.strip()) < 40:
@@ -653,8 +653,6 @@ if analizar:
         )
     elif any(not re.fullmatch(r"[\w.-]+/[\w.:-]+", m) for m in modelos.values()):
         st.error("Revisa los IDs de modelo: deben tener formato proveedor/modelo.")
-    elif len(set(familias)) != len(familias):
-        st.error("Cada IA debe ser de una familia distinta, incluido el juez.")
     else:
         expediente_base = {
             "fecha_investigacion_utc": datetime.now(timezone.utc).isoformat(),
@@ -707,46 +705,44 @@ if analizar:
             for cita in inf["citas"]
         }
 
+        # El juez trabaja con lo que haya: aunque fallen varias IAs,
+        # debe entregar igualmente las 3 mejores jugadas elegibles.
+        expediente_juez = {
+            **expediente_base,
+            "investigaciones_validas": len(validos),
+            "investigaciones_totales": len(INVESTIGADORES),
+            "informes_investigadores": {
+                rol: {
+                    "investigador": ROLES[rol][0],
+                    "modelo": informes[rol]["modelo"],
+                    "informe": informes[rol]["datos"],
+                    "error": informes[rol]["error"],
+                    "citas_api": informes[rol]["citas"],
+                }
+                for rol in INVESTIGADORES
+            },
+        }
+
         veredicto = None
         motivo = ""
 
-        if len(validos) < 6 or "hechos" not in validos:
-            motivo = (
-                "No se emitió Top 3: se necesitan al menos 6 investigaciones válidas "
-                "de 8, incluyendo obligatoriamente la de hechos oficiales."
-            )
+        with st.spinner("⚖️ El Juez Supremo está eligiendo las 3 mejores jugadas..."):
+            bruto_juez = consultar("juez", modelos["juez"], expediente_juez, clave)
+
+        if bruto_juez["error"]:
+            motivo = f"El juez no pudo emitir veredicto: {bruto_juez['error']}"
+        elif bruto_juez["truncado"]:
+            motivo = "El veredicto del juez quedó truncado y no se publicó."
         else:
-            expediente_juez = {
-                **expediente_base,
-                "informes_investigadores": {
-                    rol: {
-                        "investigador": ROLES[rol][0],
-                        "modelo": informes[rol]["modelo"],
-                        "informe": informes[rol]["datos"],
-                        "error": informes[rol]["error"],
-                        "citas_api": informes[rol]["citas"],
-                    }
-                    for rol in INVESTIGADORES
-                },
-            }
-
-            with st.spinner("⚖️ El Juez Supremo está eligiendo las 3 mejores jugadas..."):
-                bruto_juez = consultar("juez", modelos["juez"], expediente_juez, clave)
-
-            if bruto_juez["error"]:
-                motivo = f"El juez no pudo emitir veredicto: {bruto_juez['error']}"
-            elif bruto_juez["truncado"]:
-                motivo = "El veredicto del juez quedó truncado y no se publicó."
-            else:
-                try:
-                    veredicto = validar_veredicto(
-                        bruto_juez["texto"],
-                        elegibles_por_id,
-                        ids_lineas,
-                        ids_fuentes,
-                    )
-                except (ValueError, json.JSONDecodeError) as exc:
-                    motivo = f"Veredicto rechazado por validación: {exc}"
+            try:
+                veredicto = validar_veredicto(
+                    bruto_juez["texto"],
+                    elegibles_por_id,
+                    ids_lineas,
+                    ids_fuentes,
+                )
+            except (ValueError, json.JSONDecodeError) as exc:
+                motivo = f"Veredicto rechazado por validación: {exc}"
 
         st.session_state["coliseo_resultado"] = {
             "lineas": lineas,
@@ -756,6 +752,7 @@ if analizar:
             "informes": informes,
             "veredicto": veredicto,
             "motivo": motivo,
+            "validos": len(validos),
         }
 
 resultado = st.session_state.get("coliseo_resultado")
@@ -773,37 +770,39 @@ if resultado:
     col_a, col_b, col_c = st.columns(3)
     col_a.metric("Líneas elegibles", len(resultado["candidatas"]))
     col_b.metric("Excluidas por precio", len(resultado["excluidas"]))
-    col_c.metric("Filas ambiguas", len(resultado["ambiguas"]))
+    col_c.metric("Investigaciones válidas", f'{resultado["validos"]}/8')
+
+    if resultado["validos"] < 8:
+        st.warning(
+            f'Solo {resultado["validos"]} de 8 investigaciones fueron válidas. '
+            "El juez emitió el Top 3 con la información disponible."
+        )
 
     if motivo:
         st.warning(motivo)
 
     if veredicto:
         st.markdown(f"### {veredicto['veredicto_general']}")
+        st.subheader("🏆 Las 3 mejores jugadas")
 
-        if veredicto["estado"] == "evidencia_insuficiente":
-            st.warning("El juez determinó que no hay evidencia suficiente para publicar un Top 3 defendible.")
-        else:
-            st.subheader("🏆 Las 3 mejores jugadas")
+        for jugada in sorted(veredicto["jugadas"], key=lambda x: x["puesto"]):
+            candidata = elegibles_por_id[jugada["linea_principal"]]
+            cuota = jugada["cuota_americana"]
+            equilibrio = prob_implicita(cuota)
 
-            for jugada in sorted(veredicto["jugadas"], key=lambda x: x["puesto"]):
-                candidata = elegibles_por_id[jugada["linea_principal"]]
-                cuota = jugada["cuota_americana"]
-                equilibrio = prob_implicita(cuota)
+            with st.container(border=True):
+                st.markdown(f"## #{jugada['puesto']} · {jugada['seleccion']}")
+                st.write(f"**Evento:** {jugada['evento']}")
+                st.write(f"**Mercado:** {jugada['mercado']}")
 
-                with st.container(border=True):
-                    st.markdown(f"## #{jugada['puesto']} · {jugada['seleccion']}")
-                    st.write(f"**Evento:** {jugada['evento']}")
-                    st.write(f"**Mercado:** {jugada['mercado']}")
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Cuota Hard Rock", f"{cuota:+d}")
+                c2.metric("Confianza", jugada["confianza"].capitalize())
+                c3.metric("Break-even", f"{equilibrio:.1%}")
 
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("Cuota Hard Rock", f"{cuota:+d}")
-                    c2.metric("Confianza", jugada["confianza"].capitalize())
-                    c3.metric("Break-even", f"{equilibrio:.1%}")
-
-                    st.write(f"**Por qué entra:** {jugada['justificacion']}")
-                    st.write(f"**Riesgo principal:** {jugada['riesgo_principal']}")
-                    st.caption(f"Línea original {jugada['linea_principal']}: {candidata['texto']}")
+                st.write(f"**Por qué entra:** {jugada['justificacion']}")
+                st.write(f"**Riesgo principal:** {jugada['riesgo_principal']}")
+                st.caption(f"Línea original {jugada['linea_principal']}: {candidata['texto']}")
 
         if veredicto["descartadas_importantes"]:
             with st.expander("Jugadas atractivas descartadas"):
