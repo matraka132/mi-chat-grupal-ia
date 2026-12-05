@@ -75,6 +75,84 @@ construye el argumento más fuerte en contra de las candidatas que parezcan favo
 Solo puedes sugerir candidatas elegibles por precio.
 """,
     ),
+    "cuantitativo": (
+        "Cuantitativo y probabilidades",
+        "deepseek/deepseek-r1-0528",
+        """
+Eres el ANALISTA CUANTITATIVO.
+Recibirás únicamente un tablero de cuotas de Hard Rock Bet pegado por el usuario.
+Debes identificar los eventos e investigar por web los datos necesarios para estimar,
+con cautela, si una candidata puede superar la probabilidad de equilibrio de su cuota.
+
+Reglas de precio:
+- Cuota -150 exige aproximadamente 60.0% solo para empatar sin margen.
+- Cuota -140 exige aproximadamente 58.3%.
+- Cuota -120 exige aproximadamente 54.5%.
+- Cuota -110 exige aproximadamente 52.4%.
+
+Tu tarea:
+- Para cada candidata seria, explica qué probabilidad aproximada sería necesaria.
+- Solo sugiere una candidata si tu análisis investigado sugiere que puede superar ese umbral.
+- No inventes una probabilidad exacta sin base. Usa rangos y declara incertidumbre.
+- Penaliza muestras pequeñas, datos sin fecha y tendencias sin calidad de rivales.
+- Solo puedes sugerir candidatas elegibles por precio.
+""",
+    ),
+    "tendencias": (
+        "H2H, splits y calendario",
+        "qwen/qwen3-235b-a22b-thinking-2507",
+        """
+Eres el INVESTIGADOR DE ENFRENTAMIENTOS, SPLITS Y CALENDARIO.
+Recibirás únicamente un tablero de cuotas de Hard Rock Bet pegado por el usuario.
+Debes identificar los eventos e investigar por web:
+historial directo reciente, rendimiento local/visitante, rendimiento por superficie o contexto si aplica,
+descanso, viajes, congestión de calendario y dificultad de los rivales recientes.
+
+Tu tarea:
+- Separa lo que es tendencia útil de lo que es ruido estadístico.
+- Indica siempre el tamaño de muestra cuando esté disponible.
+- No des demasiado peso a un historial directo antiguo o con plantillas muy distintas.
+- Explica qué candidatas se benefician o se perjudican por estos factores.
+- Solo puedes sugerir candidatas elegibles por precio.
+""",
+    ),
+    "auditor": (
+        "Auditor de fuentes y contradicciones",
+        "mistralai/mistral-large-2512",
+        """
+Eres el AUDITOR INDEPENDIENTE DE FUENTES.
+Recibirás únicamente un tablero de cuotas de Hard Rock Bet pegado por el usuario.
+Debes identificar los eventos e investigar por web de forma independiente,
+buscando específicamente contradicciones, errores de fecha, eventos confundidos,
+fuentes duplicadas, noticias recicladas y afirmaciones deportivas débiles.
+
+Tu tarea:
+- Verifica si el evento parece futuro, en curso o ya finalizado.
+- Detecta si una supuesta tendencia depende de una sola fuente o de datos antiguos.
+- Señala afirmaciones que otros análisis podrían sobrevalorar.
+- Si una candidata depende de información dudosa, márcala como riesgo alto.
+- No repitas análisis genérico: tu valor es encontrar fallos antes de apostar.
+- Solo puedes sugerir candidatas elegibles por precio.
+""",
+    ),
+    "riesgo": (
+        "Riesgo, correlación y construcción del Top 3",
+        "moonshotai/kimi-k2-thinking",
+        """
+Eres el GESTOR DE RIESGO DEL TOP 3.
+Recibirás únicamente un tablero de cuotas de Hard Rock Bet pegado por el usuario.
+Debes identificar los eventos e investigar por web los factores que puedan hacer fallar
+una selección aparentemente buena: varianza, dependencia del mismo partido, mismo jugador,
+mismo guion de juego, mercados correlacionados y riesgo de alineaciones.
+
+Tu tarea:
+- Evalúa si tres jugadas serían realmente independientes o si dependen del mismo resultado.
+- Penaliza combinar varias jugadas que solo ganan si ocurre exactamente el mismo escenario.
+- Recomienda cómo debería diversificarse el Top 3 entre eventos o mercados si el tablero lo permite.
+- Indica qué tipo de candidata debería evitarse aunque parezca popular.
+- Solo puedes sugerir candidatas elegibles por precio.
+""",
+    ),
     "juez": (
         "Juez Supremo",
         "anthropic/claude-opus-4.7",
@@ -82,7 +160,16 @@ Solo puedes sugerir candidatas elegibles por precio.
     ),
 }
 
-INVESTIGADORES = ["hechos", "estadistica", "tactica", "contexto"]
+INVESTIGADORES = [
+    "hechos",
+    "estadistica",
+    "tactica",
+    "contexto",
+    "cuantitativo",
+    "tendencias",
+    "auditor",
+    "riesgo",
+]
 
 FORMATO_AGENTE = """
 Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
@@ -119,7 +206,7 @@ Eres el JUEZ SUPREMO DEL COLISEO.
 Recibirás:
 1. El tablero original de Hard Rock Bet dividido en líneas con IDs.
 2. La lista de candidatas elegibles por precio.
-3. Los informes de cuatro investigadores independientes.
+3. Los informes de ocho investigadores independientes.
 4. Las citas web devueltas por la API para cada investigador.
 
 Tu trabajo:
@@ -134,6 +221,21 @@ Tu trabajo:
 - Si una jugada depende de una alineación no confirmada, baja el nivel de confianza y explica el riesgo.
 - Si no hay evidencia suficiente para 3 jugadas defendibles, emite evidencia_insuficiente. No fuerces el Top 3.
 
+CRITERIO INTERNO DE RANKING PARA EL TOP 3:
+Antes de elegir, puntúa mentalmente cada candidata elegible:
+- Respaldo de fuentes y hechos verificados: 25 puntos.
+- Posibilidad de superar el break-even de la cuota: 25 puntos.
+- Consistencia entre investigadores independientes: 20 puntos.
+- Independencia frente a las otras jugadas del Top 3: 15 puntos.
+- Bajo riesgo por bajas, alineaciones, calendario o evento ambiguo: 15 puntos.
+
+No publiques jugadas solo porque sean las más probables.
+Una cuota -150 debe tratarse como exigente: necesita una probabilidad real cercana o superior al 60%.
+Si el analista cuantitativo no respalda que la candidata pueda superar su break-even, baja su prioridad.
+Si el auditor detecta contradicción grave, fuente duplicada o evento dudoso, descarta o baja esa candidata.
+Si el gestor de riesgo detecta que dos jugadas dependen del mismo guion, conserva solo la más fuerte salvo justificación excepcional.
+Prefiere 3 jugadas defendibles e independientes antes que 3 jugadas populares del mismo partido.
+
 Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
 {
   "estado": "seleccion_final",
@@ -142,7 +244,11 @@ Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
     "hechos": "qué aceptas y qué limitas de este investigador",
     "estadistica": "qué aceptas y qué limitas de este investigador",
     "tactica": "qué aceptas y qué limitas de este investigador",
-    "contexto": "qué aceptas y qué limitas de este investigador"
+    "contexto": "qué aceptas y qué limitas de este investigador",
+    "cuantitativo": "qué aceptas y qué limitas de este investigador",
+    "tendencias": "qué aceptas y qué limitas de este investigador",
+    "auditor": "qué aceptas y qué limitas de este investigador",
+    "riesgo": "qué aceptas y qué limitas de este investigador"
   },
   "jugadas": [
     {
@@ -165,7 +271,7 @@ Devuelve ÚNICAMENTE JSON válido, sin markdown, con esta estructura exacta:
 
 Reglas del JSON:
 - "estado" solo puede ser "seleccion_final" o "evidencia_insuficiente".
-- Si "estado" es "seleccion_final", debe haber exactamente 3 jugadas.
+- Si "estado" es "seleccion_final", debe haber exactamente 3 jugadas con puestos 1, 2 y 3.
 - Si "estado" es "evidencia_insuficiente", "jugadas" debe ser una lista vacía.
 - "confianza" solo puede ser "alta", "media" o "baja".
 - "linea_principal" debe ser el ID exacto de una candidata elegible.
@@ -294,7 +400,16 @@ def consultar(rol, modelo, contenido_usuario, clave):
     }
 
     familia = modelo.lower().split("/", 1)[0]
-    if familia in {"openai", "google", "anthropic", "x-ai"}:
+    if familia in {
+        "openai",
+        "google",
+        "anthropic",
+        "x-ai",
+        "deepseek",
+        "qwen",
+        "moonshotai",
+        "mistralai",
+    }:
         payload["reasoning"] = {"effort": "high", "exclude": True}
 
     if not es_juez and modelo != "perplexity/sonar-pro-search":
@@ -376,7 +491,6 @@ def validar_informe(texto, ids_lineas, ids_elegibles):
         raise ValueError("Falta el resumen.")
     if not isinstance(datos.get("conclusion_parcial"), str) or not datos["conclusion_parcial"].strip():
         raise ValueError("Falta la conclusión parcial.")
-
     if not isinstance(datos.get("eventos_identificados"), list):
         raise ValueError("eventos_identificados debe ser una lista.")
     if not isinstance(datos.get("hallazgos"), list):
@@ -418,7 +532,7 @@ def validar_veredicto(texto, elegibles_por_id, ids_lineas, ids_fuentes):
 
     revision = datos.get("revision")
     if not isinstance(revision, dict) or set(revision) != set(INVESTIGADORES):
-        raise ValueError("El juez no revisó exactamente a los cuatro investigadores.")
+        raise ValueError("El juez no revisó exactamente a los ocho investigadores.")
 
     for campo in ("descartadas_importantes", "fuentes", "advertencias"):
         valor = datos.get(campo)
@@ -441,6 +555,8 @@ def validar_veredicto(texto, elegibles_por_id, ids_lineas, ids_fuentes):
         raise ValueError("La selección final debe contener exactamente 3 jugadas.")
     if not datos["fuentes"]:
         raise ValueError("La selección final debe citar fuentes del expediente.")
+    if {j.get("puesto") for j in jugadas if isinstance(j, dict)} != {1, 2, 3}:
+        raise ValueError("Las jugadas deben tener puestos 1, 2 y 3.")
 
     principales_usadas = set()
 
@@ -492,7 +608,7 @@ with st.sidebar:
             for rol, (nombre, modelo, _) in ROLES.items()
         }
 
-    st.caption("Se harán hasta 5 llamadas: 4 investigadores en paralelo + 1 juez.")
+    st.caption("Se harán hasta 9 llamadas: 8 investigadores en paralelo + 1 juez supremo.")
 
 # ============================================================
 # ÚNICA ENTRADA: TABLERO COMPLETO DE HARD ROCK BET
@@ -557,7 +673,7 @@ if analizar:
         lugares = {rol: st.empty() for rol in INVESTIGADORES}
         informes = {}
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=len(INVESTIGADORES)) as pool:
             trabajos = {}
             for rol in INVESTIGADORES:
                 lugares[rol].text(f"⏳ {ROLES[rol][0]} investigando · {modelos[rol]}")
@@ -594,8 +710,11 @@ if analizar:
         veredicto = None
         motivo = ""
 
-        if len(validos) < 3:
-            motivo = "No se emitió Top 3: se necesitan al menos 3 investigaciones válidas."
+        if len(validos) < 6 or "hechos" not in validos:
+            motivo = (
+                "No se emitió Top 3: se necesitan al menos 6 investigaciones válidas "
+                "de 8, incluyendo obligatoriamente la de hechos oficiales."
+            )
         else:
             expediente_juez = {
                 **expediente_base,
@@ -709,6 +828,8 @@ if resultado:
         if veredicto["fuentes"]:
             with st.expander("Fuentes usadas por el juez"):
                 for ref in dict.fromkeys(veredicto["fuentes"]):
+                    if ref not in fuentes_usadas:
+                        continue
                     cita = fuentes_usadas[ref]
                     st.text(f"{ref} · {cita['titulo'] or cita['url']}")
                     st.link_button("Abrir fuente", cita["url"])
@@ -726,6 +847,11 @@ if resultado:
         with st.expander("🚫 Líneas excluidas por superar el límite -150"):
             for fila in resultado["excluidas"]:
                 st.text(f"{fila['id']} · cuota {fila['cuota_americana']:+d} · {fila['texto']}")
+
+    if resultado["ambiguas"]:
+        with st.expander("⚠️ Filas ambiguas detectadas"):
+            for fila in resultado["ambiguas"]:
+                st.text(f"{fila['id']} · {fila['texto']}")
 
     for rol in INVESTIGADORES:
         informe = informes[rol]
